@@ -1,0 +1,5 @@
+.env
+pki/*.key
+pki/*.srl
+pki/**/*.key
+haslo-ca.txt

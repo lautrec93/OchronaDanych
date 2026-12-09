@@ -1,0 +1,18 @@
+# Laboratorium 10 – AES równolegle: ECB, CBC i CTR
+
+Język: Python 3. Wymagana biblioteka: `cryptography`. Pula: `concurrent.futures.ProcessPoolExecutor` (w części dodatkowej także `ThreadPoolExecutor`).
+
+```
+python3 -m venv .venv
+source .venv/bin/activate
+pip install cryptography
+```
+
+Uruchomienie (z katalogu `pliki-dla-studentow`, obok `dane.bin` i `cbc.bin`):
+
+```
+python zadanie1.py
+python zadanie2.py
+python zadanie3.py
+python dodatkowe1.py
+```

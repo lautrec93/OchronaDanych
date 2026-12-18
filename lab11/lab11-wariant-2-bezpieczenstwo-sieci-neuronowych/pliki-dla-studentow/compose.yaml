@@ -1,0 +1,18 @@
+services:
+  ollama:
+    image: ollama/ollama:0.40.13
+    ports:
+      - "127.0.0.1:${LAB11_OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - modele:/root/.ollama
+  lab:
+    image: ochrona-danych-lab11:local
+    build: .
+    profiles: ["lab"]
+    environment:
+      OLLAMA_URL: http://ollama:11434
+    volumes:
+      - ./kod:/praca
+      - ./dane:/dane:ro
+volumes:
+  modele:

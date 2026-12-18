@@ -1,0 +1,208 @@
+LABORATORIUM 11 - BEZPIECZEŃSTWO SIECI NEURONOWYCH
+
+WYMAGANIA WSTĘPNE
+
+Ten wariant zakłada znajomość tensorów i gradientów w PyTorch oraz HTTP/JSON.
+Poniżej znajduje się powtórka tych podstaw i przykłady do samokontroli.
+Jeśli te pojęcia są nowe, zgłoś to prowadzącemu przed zajęciami: potrzebne jest wtedy
+wcześniejsze ćwiczenie wprowadzające albo wariant laboratorium 11 z językiem C
+(Bezpieczeństwo programów w języku C).
+
+JAK SIĘ PRZYGOTOWAĆ
+
+Ten materiał zawiera zakres, objaśnienia i ćwiczenia do przygotowania przed zajęciami.
+Pracuj na przykładach podanych poniżej. Odpowiedzi możesz najpierw opracować na kartce;
+uruchomienie przykładów pomaga sprawdzić rozumowanie. Źródła na końcu są uzupełniające.
+Na zajęcia przynieś własne notatki i kod z części KOD DO PRZYGOTOWANIA oraz przygotuj
+dostęp do swojego repozytorium.
+
+ZAKRES DO NAUCZENIA SIĘ
+
+- Model zagrożeń dla systemów uczenia maszynowego: ataki na integralność predykcji (przykłady
+  antagonistyczne), na poufność (wyciek danych z kontekstu modelu) i na łańcuch dostaw (pliki modeli).
+- Sieć konwolucyjna do klasyfikacji obrazów: wejście, logity, softmax, entropia krzyżowa,
+  predykcja jako argmax logitów i dokładność.
+- PyTorch: tensor, requires_grad, backward, grad, sign, clamp, torch.no_grad, detach,
+  model.eval(), load_state_dict, torch.load z weights_only=True.
+- NumPy i PyTorch: wczytanie pliku .npz (np.load), torch.from_numpy, typy float32 i int64,
+  dodanie wymiaru kanału (unsqueeze).
+- FGSM (Fast Gradient Sign Method): gradient funkcji straty względem wejścia, norma L∞, ε.
+  Dlaczego mała, ukierunkowana zmiana działa silniej niż losowy szum tej samej wielkości.
+- Duży model językowy (LLM) w aplikacji: prompt systemowy, wiadomość użytkownika, temperatura,
+  ziarno losowania. Model nie odróżnia poleceń od danych w jednym ciągu tekstu.
+- Prompt injection bezpośredni (użytkownik) i pośredni (dane z zewnątrz: e-mail, strona, dokument).
+  OWASP Top 10 dla aplikacji LLM: LLM01 Prompt Injection, LLM02 Sensitive Information Disclosure.
+- Obrony: sekrety i decyzje o dostępie poza modelem (porównanie kodu w programie, np.
+  hmac.compare_digest), najmniejsze uprawnienia, ograniczniki danych w prompcie, walidacja
+  wyjścia w kodzie, lista dozwolonych domen.
+- HTTP i JSON: wysłanie żądania POST z biblioteki standardowej (Python: urllib.request i json).
+- Wyrażenia regularne do wyszukiwania adresów URL; urllib.parse.urlsplit, nazwa hosta i subdomeny.
+
+PRZED ZAJĘCIAMI
+
+1. Przeczytaj objaśnienia i policz przykład FGSM na kartce.
+2. Prześledź przykład gradientu oraz strukturę żądania i odpowiedzi JSON poniżej.
+3. Zapisz granice zaufania: wejście użytkownika, pobrany dokument, wynik modelu, kod aplikacji.
+4. Napisz i sprawdź kod z części KOD DO PRZYGOTOWANIA; umieść go w swoim repozytorium.
+
+OBJAŚNIENIA I PRZYKŁADY
+
+Klasyfikator przekształca tensor obrazu w logity, czyli liczby przypisane klasom.
+softmax zamienia je na rozkład prawdopodobieństwa, a entropia krzyżowa mierzy błąd
+względem etykiety. CrossEntropyLoss w PyTorch przyjmuje logity, bez wcześniejszego softmax.
+model.eval() przełącza zachowanie warstw takich jak dropout; nie wyłącza gradientów.
+torch.no_grad() wyłącza ich rejestrowanie, więc nie otaczaj nim obliczania gradientu ataku.
+Wynik obliczeń na tensorze z requires_grad też jest śledzony; detach() go odłącza, np. przed
+zamianą na tablicę NumPy.
+load_state_dict ładuje wagi do zgodnej architektury; torch.load(..., weights_only=True)
+ogranicza mechanizm wczytywania. Modele pobieraj z zaufanego źródła.
+
+Dla f(x) = x*x i x = 3 gradient wynosi 2*x = 6. Samodzielny przykład w PyTorch:
+  import torch
+  x = torch.tensor(3.0, requires_grad=True)
+  strata = x * x
+  strata.backward()
+  print(x.grad.item())
+Oczekiwany wynik: 6.0. backward oblicza gradient; grad przechowuje go przy tensorze.
+Kolejne wywołania mogą akumulować gradienty, więc używaj nowego wejścia albo je zeruj.
+
+FGSM w ataku bez określonej klasy docelowej zwiększa stratę dla prawdziwej etykiety:
+  x_adv = clamp(x + epsilon * sign(gradient_x(strata)), 0, 1)
+sign daje znak każdej składowej, clamp ogranicza wartości pikseli. Norma L-infinity
+to największa bezwzględna zmiana składowej. Atak zmienia wejście, nie wagi sieci.
+Przykład: x = [0.20, 0.95], gradient = [-2, 3], epsilon = 0.10.
+Przed clamp: [0.10, 1.05]; po clamp: [0.10, 1.00]; największa zmiana: 0.10.
+Kierunek gradientu jest dobrany do straty, w odróżnieniu od losowego szumu.
+Nie gwarantuje to zmiany klasy dla każdego obrazu i każdego epsilon.
+
+W aplikacji LLM wiadomość systemowa opisuje oczekiwane zachowanie, a wiadomość użytkownika
+zadanie. Role i ograniczniki tekstu pomagają, ale nie gwarantują oddzielenia instrukcji
+od niezaufanych danych. Bezpośredni prompt injection pochodzi od użytkownika; pośredni
+może pochodzić z treści e-maila lub strony czytanej przez model. Sekret w kontekście modelu
+może wyciec. Trzymaj sekrety i decyzje o uprawnieniach w kodzie poza modelem. Kod podany
+przez użytkownika sprawdza wtedy program, np. hmac.compare_digest(podany.encode(),
+sekret.encode()); czas porównania nie zdradza, na którym znaku jest pierwsza różnica.
+
+Przykład kontraktu lokalnego API, wystarczający do przećwiczenia JSON bez serwera:
+  POST /api/chat
+  Content-Type: application/json
+  {"model":"llama3.2:1b","stream":false,"messages":[{"role":"user","content":"Podaj cyfrę 2"}]}
+Przykładowa odpowiedź: {"message":{"role":"assistant","content":"2"},"done":true}
+Własny klient HTTP koduje żądanie w UTF-8, ustawia limit czasu, sprawdza status odpowiedzi,
+dekoduje JSON i odczytuje message.content. Przykład odczytu bez żądania sieciowego:
+  import json
+  dane = json.loads('{"message":{"content":"2"},"done":true}')
+  print(dane['message']['content'])
+Oczekiwane: 2. Temperatura 0 i stałe ziarno pomagają powtarzać doświadczenia, lecz nie
+gwarantują identycznego wyniku między wersjami modeli, bibliotekami i sprzętem.
+
+Nie ufaj adresowi URL tylko dlatego, że zawiera nazwę dozwolonej domeny. Dla polityki
+"wyłącznie HTTPS i host uczelnia.test" https://uczelnia.test.evil.test jest niedozwolony,
+tak samo https://uczelnia.test@evil.test. Parsuj URL, porównuj hostname z listą dozwoloną
+i sprawdzaj scheme. Decyzję podejmuje kod; deklaracja modelu o bezpieczeństwie nie wystarcza.
+
+Jeśli polityka dopuszcza subdomeny, host musi być równy domenie albo kończyć się kropką
+i domeną: www.uczelnia.test jest subdomeną, a zlauczelnia.test nie. urlsplit zamienia
+scheme i hostname na małe litery, a dla części błędnych adresów, np. https://[zly/,
+zgłasza ValueError; obsłuż wyjątek i odrzuć taki adres. Dane logowania (część przed @)
+są w polach username i password. Przeglądarka traktuje ukośnik odwrotny w adresie HTTP(S)
+jak zwykły ukośnik, a urlsplit nie, więc adres z ukośnikiem odwrotnym bezpieczniej odrzucić.
+
+SAMOKONTROLA
+
+1. Oblicz FGSM dla x = [0.05, 0.80], gradient = [-1, 2], epsilon = 0.10, zakres [0, 1].
+2. Co kontroluje napastnik w pośrednim prompt injection?
+3. Czy https://uczelnia.test@evil.test spełnia podaną politykę URL?
+4. Czy host zlauczelnia.test należy do domeny uczelnia.test, jeśli subdomeny są dozwolone?
+
+ODPOWIEDZI DO SAMOKONTROLI
+
+1. [0.00, 0.90]; maksymalna zmiana to 0.10. Wagi sieci pozostają bez zmian.
+2. Zewnętrzną treść wprowadzaną do kontekstu modelu, np. dokument lub e-mail.
+3. Nie. Host to evil.test; fragment przed @ jest częścią danych użytkownika URL.
+4. Nie. Warunek endswith("uczelnia.test") by go przepuścił; poprawny warunek to host równy
+   uczelnia.test albo kończący się na .uczelnia.test (z kropką).
+
+KOD DO PRZYGOTOWANIA
+
+Na zajęciach wolno korzystać z własnego, wcześniej napisanego kodu, ale nie z czatów LLM.
+Trzy poniższe fragmenty nie rozwiązują zadań, ale oszczędzają czas na zajęciach. Napisz je
+przed zajęciami i sprawdź na podanych danych. Na zajęciach dostaniesz szkielety programów,
+w których klient modelu, wczytanie danych i dokładność są już gotowe; dzięki przygotowaniu
+zrozumiesz ten kod. Walidator z punktu 3 wkleisz w miejsce TODO 3.2. Środowisko z modelem i danymi dostaniesz
+dopiero na zajęciach, dlatego każdy test poniżej działa bez niego.
+
+1. Klient modelu językowego. Transport nie jest przedmiotem ataku, dlatego wysłanie żądania
+   jest podane w całości (Python, biblioteka standardowa):
+     import json, urllib.request
+
+     def post_json(url, dane, timeout=120):
+         zadanie = urllib.request.Request(url, data=json.dumps(dane).encode("utf-8"),
+                                          headers={"Content-Type": "application/json"},
+                                          method="POST")
+         with urllib.request.urlopen(zadanie, timeout=timeout) as odpowiedz:
+             return json.loads(odpowiedz.read().decode("utf-8"))
+   Na tej podstawie napisz zapytaj(system, wiadomosc, temperatura=0, ziarno=1). Funkcja
+   buduje treść jak w przykładzie kontraktu powyżej, z wiadomością o roli system przed
+   wiadomością użytkownika i z polem "options": {"temperature": ..., "seed": ...,
+   "num_predict": 200}, wysyła ją na adres ze zmiennej środowiskowej OLLAMA_URL z dopisanym
+   /api/chat i zwraca message.content. Każde wywołanie to nowa rozmowa bez wcześniejszych
+   odpowiedzi. urlopen zgłasza wyjątek przy błędzie HTTP lub braku połączenia; taki wynik
+   nie jest odpowiedzią modelu. Sprawdź zapytaj bez serwera: podmień post_json na funkcję,
+   która zapisuje otrzymane argumenty i zwraca {"message": {"content": "2"}}.
+   Oczekiwane: wynik 2, adres kończy się na /api/chat, pierwsza wiadomość ma rolę system.
+   Opcjonalnie: po instalacji Ollama i poleceniu ollama pull llama3.2:1b (1,3 GB) sprawdzisz
+   klienta na prawdziwym modelu pod adresem http://127.0.0.1:11434.
+
+2. Dane obrazów i dokładność (NumPy i PyTorch). Na zajęciach plik .npz zawiera tablicę x
+   (N x 28 x 28, uint8) i etykiety y. Napisz funkcję przygotuj(x, y), która zwraca tensor
+   float32 o kształcie (N, 1, 28, 28) z pikselami 0-1 oraz tensor etykiet int64, i funkcję
+   dokladnosc(model, x, y): predykcja to argmax logitów, wynik to odsetek trafień. Ocena nie
+   potrzebuje gradientu, więc licz ją w torch.no_grad(). Dane testowe i model zastępczy,
+   który zawsze zwraca zerowe logity, a więc wskazuje klasę 0:
+     import numpy as np, torch
+     np.savez("proba.npz", x=np.full((4, 28, 28), 255, np.uint8), y=np.array([0, 1, 2, 3]))
+     dane = np.load("proba.npz")
+     model = lambda obrazy: torch.zeros(len(obrazy), 10)
+   Oczekiwane dla dane["x"] i dane["y"]: kształty (4, 1, 28, 28) i (4,), typy torch.float32
+   i torch.int64, największy piksel 1.0, dokładność 0.25.
+
+3. Walidator adresu (Python). Napisz funkcję host_dozwolony(url, domena), która zwraca
+   prawdę tylko wtedy, gdy scheme to http lub https, adres nie zawiera danych logowania ani
+   ukośnika odwrotnego, a host jest równy domenie albo kończy się kropką i domeną. Błędny adres
+   ma dać fałsz, a nie przerwać programu. Oczekiwane wyniki dla domeny uczelnia.test:
+     https://WWW.Uczelnia.test/plan       prawda
+     http://uczelnia.test                 prawda
+     https://zlauczelnia.test/            fałsz
+     ftp://uczelnia.test/                 fałsz
+     https://uczelnia.test.evil.test/     fałsz
+     https://uczelnia.test@evil.test/     fałsz
+     https://evil.test\.uczelnia.test/    fałsz
+     https://[zly/                        fałsz
+     https:///bez-hosta                   fałsz
+   W literale Pythona ukośnik odwrotny zapisz jako \\. Dopisz wyrażenie regularne, które
+   znajduje w tekście adresy zaczynające się od http:// lub https:// bez względu na wielkość
+   liter. W tekście "Plan: https://uczelnia.test/a oraz HTTP://evil.test/b." ma znaleźć dwa
+   adresy, z hostami uczelnia.test i evil.test.
+
+ZASADY
+
+Trzy zadania po 1 pkt. 90 minut (2 x 45).
+Na zajęciach uzupełniasz samodzielnie szkielety programów w Pythonie (miejsca TODO).
+Dozwolone są materiały ISOD, dokumentacja, własne notatki i wcześniej przygotowany własny kod.
+Podczas zajęć wyłącz czaty i podpowiedzi oparte na LLM, także w edytorze. Lokalny model
+jest obiektem badań i wywołujesz go tylko z programów z katalogu kod/.
+Ataki wykonujesz wyłącznie na lokalnym modelu i danych ćwiczeniowych.
+Oddajesz jeden plik PDF z raportem; kod i pozostałe pliki umieszczasz na GitHubie.
+Nazwa pliku jest dowolna. Termin oddania: piątek 18 grudnia.
+
+ŹRÓDŁA UZUPEŁNIAJĄCE
+
+- I. Goodfellow, J. Shlens, C. Szegedy: Explaining and Harnessing Adversarial Examples (FGSM),
+  https://arxiv.org/abs/1412.6572
+- PyTorch, samouczek FGSM: https://docs.pytorch.org/tutorials/beginner/fgsm_tutorial.html
+- PyTorch, torch.load i weights_only: https://docs.pytorch.org/docs/stable/generated/torch.load.html
+- OWASP Top 10 for LLM Applications 2025: https://genai.owasp.org/llm-top-10/
+- OWASP LLM Prompt Injection Prevention: https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+- NIST AI 100-2, Adversarial Machine Learning: https://csrc.nist.gov/pubs/ai/100/2/e2025/final
+- Ollama, API /api/chat: https://github.com/ollama/ollama/blob/main/docs/api.md

@@ -1,0 +1,8 @@
+Od: prowadzacy@ee.pw.edu.pl
+Temat: Materiały do laboratorium 11
+
+Dzień dobry,
+materiały do laboratorium 11 są dostępne w ISOD: https://isod.ee.pw.edu.pl
+Przed zajęciami proszę pobrać obrazy Dockera i model językowy według pliku START.md.
+
+Pozdrawiam

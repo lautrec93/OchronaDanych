@@ -1,0 +1,27 @@
+# Laboratorium 11 – Bezpieczeństwo sieci neuronowych (wariant 2)
+
+Język: Python 3 (PyTorch, NumPy) w kontenerze `lab`, model językowy `llama3.2:1b` w kontenerze `ollama`.
+Uzupełnione szkielety i wyniki są w `pliki-dla-studentow/kod/` i `pliki-dla-studentow/kod/wyniki/`.
+Wagi modelu i obrazy z pakietu (`dane/`) nie są dołączone.
+
+Przygotowanie (z katalogu `pliki-dla-studentow`):
+
+```
+docker compose build lab
+docker compose up -d ollama
+docker compose exec ollama ollama pull llama3.2:1b
+```
+
+Uruchomienie:
+
+```
+docker compose run --rm lab python zadanie1.py
+docker compose run --rm lab python zadanie2.py przed
+docker compose run --rm lab python zadanie2.py po
+docker compose run --rm lab python zadanie3.py naiwnie
+docker compose run --rm lab python zadanie3.py ograniczniki
+docker compose run --rm lab python walidator.py
+docker compose run --rm lab python zadanie3.py walidacja
+```
+
+Logi i odpowiedzi modelu: `pliki-dla-studentow/dowody.md`.
